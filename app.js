@@ -8,14 +8,15 @@ const appState = {
     isCourierRunning: false,
     startNodeId: null,
     destinationIds: [],
-    activeRoutePlan: null,
-    activeMode: null
+    selectedMode: "in-order",
+    activeRoutePlan: null
 };
 
 document.addEventListener("DOMContentLoaded", () => {
     initStarfield();
-    initTabs();
+    initWorkspaceNavigation();
     initMap();
+    initLocationSearch();
     initControlEvents();
     populateNodeSelects();
     renderAdjacencyList();
@@ -28,7 +29,7 @@ function initStarfield() {
     const starfield = document.getElementById("starfield");
     if (!starfield) return;
 
-    const starCount = 90;
+    const starCount = 95;
     const fragment = document.createDocumentFragment();
 
     for (let i = 0; i < starCount; i += 1) {
@@ -54,39 +55,64 @@ function initStarfield() {
     starfield.appendChild(fragment);
 }
 
-function initTabs() {
-    const tabButtons = document.querySelectorAll(".tab-btn");
-    const tabPanels = document.querySelectorAll(".tab-panel");
+function initWorkspaceNavigation() {
+    const navButtons = document.querySelectorAll(".pill-nav");
+    const backButtons = document.querySelectorAll(".btn-back-map");
+    const toggleExploreBtn = document.getElementById("btn-toggle-explore");
+    const exploreBody = document.getElementById("explore-body");
+    const exploreChevron = document.getElementById("explore-chevron");
 
-    tabButtons.forEach((btn) => {
+    navButtons.forEach((btn) => {
         btn.addEventListener("click", () => {
-            const targetId = btn.getAttribute("data-tab");
-
-            tabButtons.forEach((item) => item.classList.remove("active"));
-            tabPanels.forEach((panel) => panel.classList.remove("active"));
-
-            btn.classList.add("active");
-            const targetPanel = document.getElementById(targetId);
-            if (targetPanel) {
-                targetPanel.classList.add("active");
-            }
-
-            // Pastikan ukuran peta Leaflet diperbarui setelah tab kembali terlihat
-            if (targetId === "tab-simulasi" && appState.map) {
-                setTimeout(() => {
-                    appState.map.invalidateSize();
-                }, 60);
-            }
+            const targetView = btn.getAttribute("data-view");
+            switchWorkspaceView(targetView);
         });
     });
+
+    backButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+            switchWorkspaceView("view-map");
+        });
+    });
+
+    if (toggleExploreBtn && exploreBody && exploreChevron) {
+        toggleExploreBtn.addEventListener("click", () => {
+            const isHidden = exploreBody.classList.toggle("hidden");
+            toggleExploreBtn.setAttribute("aria-expanded", String(!isHidden));
+            exploreChevron.textContent = isHidden ? "▼" : "▲";
+        });
+    }
+}
+
+function switchWorkspaceView(viewId) {
+    const views = document.querySelectorAll(".workspace-view");
+    const navButtons = document.querySelectorAll(".pill-nav");
+
+    views.forEach((view) => view.classList.remove("active"));
+    navButtons.forEach((btn) => {
+        btn.classList.toggle("active", btn.getAttribute("data-view") === viewId);
+    });
+
+    const target = document.getElementById(viewId);
+    if (target) {
+        target.classList.add("active");
+    }
+
+    if (viewId === "view-map" && appState.map) {
+        setTimeout(() => {
+            appState.map.invalidateSize();
+        }, 60);
+    }
 }
 
 function initMap() {
     appState.map = L.map("map", {
         center: [-7.2795, 112.7915],
         zoom: 14,
-        zoomControl: true
+        zoomControl: false
     });
+
+    L.control.zoom({ position: "bottomright" }).addTo(appState.map);
 
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
@@ -108,7 +134,7 @@ function initMap() {
             {
                 color: "#3b82f6",
                 weight: 3,
-                opacity: 0.35
+                opacity: 0.36
             }
         ).addTo(appState.map);
 
@@ -132,19 +158,73 @@ function initMap() {
             className: "poi-tooltip"
         });
 
-        marker.on("click", () => handleNodeClick(node.id));
+        marker.on("click", () => handleNodeSelection(node.id));
         appState.nodeMarkers.set(node.id, marker);
     });
 
     updateControlState();
 }
 
+function initLocationSearch() {
+    const input = document.getElementById("location-search");
+    const dropdown = document.getElementById("search-results-dropdown");
+    if (!input || !dropdown) return;
+
+    const renderDropdown = (query) => {
+        const q = query.trim().toLowerCase();
+        const matches = roadGraph.getAllNodes().filter((node) => {
+            if (!q) return true;
+            return (
+                node.name.toLowerCase().includes(q) ||
+                node.area.toLowerCase().includes(q) ||
+                node.id.toLowerCase().includes(q)
+            );
+        });
+
+        if (matches.length === 0) {
+            dropdown.innerHTML = `<div class="search-option" style="cursor:default;color:var(--text-muted);">Lokasi tidak ditemukan</div>`;
+        } else {
+            dropdown.innerHTML = matches
+                .slice(0, 8)
+                .map(
+                    (node) => `
+                        <button type="button" class="search-option" data-node-id="${node.id}">
+                            <span>${escapeHtml(node.name)}</span>
+                            <small>${node.id}</small>
+                        </button>
+                    `
+                )
+                .join("");
+
+            dropdown.querySelectorAll(".search-option[data-node-id]").forEach((optBtn) => {
+                optBtn.addEventListener("click", () => {
+                    const nodeId = optBtn.getAttribute("data-node-id");
+                    handleNodeSelection(nodeId);
+                    input.value = "";
+                    dropdown.classList.add("hidden");
+                });
+            });
+        }
+
+        dropdown.classList.remove("hidden");
+    };
+
+    input.addEventListener("focus", () => renderDropdown(input.value));
+    input.addEventListener("input", () => renderDropdown(input.value));
+
+    document.addEventListener("click", (event) => {
+        if (!event.target.closest(".search-box-wrap")) {
+            dropdown.classList.add("hidden");
+        }
+    });
+}
+
 function createDefaultNodeIcon(node) {
     return L.divIcon({
         className: "custom-div-icon",
         html: `<div class="node-dot-marker" title="${node.id} - ${node.name}"></div>`,
-        iconSize: [16, 16],
-        iconAnchor: [8, 8]
+        iconSize: [15, 15],
+        iconAnchor: [7.5, 7.5]
     });
 }
 
@@ -202,7 +282,7 @@ function createStarIcon(orderNumber) {
     });
 }
 
-function handleNodeClick(nodeId) {
+function handleNodeSelection(nodeId) {
     stopCourierAnimation();
 
     if (!appState.startNodeId) {
@@ -216,7 +296,7 @@ function handleNodeClick(nodeId) {
             appState.destinationIds.splice(existingIndex, 1);
         } else {
             if (appState.destinationIds.length >= 6) {
-                setStatusBadge("Maksimal 6 titik tujuan sudah tercapai. Jalankan rute atau klik tujuan untuk menghapus.");
+                setStatusBadge("Maksimal 6 titik tujuan sudah tercapai. Tekan Hitung Rute atau hapus salah satu.");
                 return;
             }
             appState.destinationIds.push(nodeId);
@@ -225,11 +305,24 @@ function handleNodeClick(nodeId) {
 
     clearRouteOverlay();
     appState.activeRoutePlan = null;
-    appState.activeMode = null;
-
+    hideResultsPanel();
     refreshMapMarkers();
     updateControlState();
-    renderDefaultResultPlaceholder();
+    syncAnalysisSelectsWithSelection();
+}
+
+function removeDestination(destId) {
+    const idx = appState.destinationIds.indexOf(destId);
+    if (idx === -1) return;
+
+    stopCourierAnimation();
+    appState.destinationIds.splice(idx, 1);
+    appState.activeRoutePlan = null;
+    clearRouteOverlay();
+    hideResultsPanel();
+    refreshMapMarkers();
+    updateControlState();
+    syncAnalysisSelectsWithSelection();
 }
 
 function refreshMapMarkers() {
@@ -254,9 +347,22 @@ function refreshMapMarkers() {
 }
 
 function initControlEvents() {
+    const modeButtons = document.querySelectorAll(".pill-toggle[data-mode]");
+    modeButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+            appState.selectedMode = btn.getAttribute("data-mode");
+            modeButtons.forEach((item) => item.classList.remove("active"));
+            btn.classList.add("active");
+
+            // Jika titik sudah lengkap (awal + minimal 2 tujuan), langsung hitung rute mode tersebut
+            if (appState.startNodeId && appState.destinationIds.length >= 2) {
+                calculateSelectedModeRoute();
+            }
+        });
+    });
+
+    document.getElementById("btn-calculate").addEventListener("click", calculateSelectedModeRoute);
     document.getElementById("btn-reset").addEventListener("click", resetSelection);
-    document.getElementById("btn-in-order").addEventListener("click", handleInOrderRoute);
-    document.getElementById("btn-greedy").addEventListener("click", handleGreedyRoute);
     document.getElementById("btn-compare").addEventListener("click", handleCompareRoutes);
     document.getElementById("btn-animate").addEventListener("click", startCourierAnimation);
     document.getElementById("btn-stop-courier").addEventListener("click", stopCourierAnimation);
@@ -266,30 +372,58 @@ function initControlEvents() {
     document.getElementById("btn-run-dijkstra-table").addEventListener("click", renderDijkstraTable);
 }
 
+function calculateSelectedModeRoute() {
+    if (!appState.startNodeId || appState.destinationIds.length < 2) return;
+
+    switchWorkspaceView("view-map");
+    if (appState.selectedMode === "greedy") {
+        handleGreedyRoute();
+    } else {
+        handleInOrderRoute();
+    }
+}
+
 function resetSelection() {
     stopCourierAnimation();
     appState.startNodeId = null;
     appState.destinationIds = [];
     appState.activeRoutePlan = null;
-    appState.activeMode = null;
 
     clearRouteOverlay();
+    hideResultsPanel();
     refreshMapMarkers();
     updateControlState();
-    renderDefaultResultPlaceholder();
+    syncAnalysisSelectsWithSelection();
 }
 
 function updateControlState() {
     const destCount = appState.destinationIds.length;
     const isReady = Boolean(appState.startNodeId) && destCount >= 2 && destCount <= 6;
 
-    document.getElementById("btn-in-order").disabled = !isReady;
-    document.getElementById("btn-greedy").disabled = !isReady;
+    document.getElementById("btn-calculate").disabled = !isReady;
     document.getElementById("btn-compare").disabled = !isReady;
     document.getElementById("btn-animate").disabled = !appState.activeRoutePlan;
 
+    const counterEl = document.getElementById("stops-counter");
+    if (counterEl) {
+        counterEl.textContent = `${destCount}/6 tujuan`;
+    }
+
+    const helperEl = document.getElementById("mode-helper-hint");
+    if (helperEl) {
+        if (!isReady) {
+            helperEl.textContent = "Pilih 1 titik awal & 2–6 tujuan untuk menghitung rute.";
+            helperEl.classList.remove("hidden");
+        } else if (!appState.activeRoutePlan) {
+            helperEl.textContent = "Klik Hitung Rute atau Bandingkan Rute untuk melihat jalur.";
+            helperEl.classList.remove("hidden");
+        } else {
+            helperEl.classList.add("hidden");
+        }
+    }
+
     if (!appState.startNodeId) {
-        setStatusBadge("Klik simpul di peta untuk menentukan Titik Awal (Bulan)");
+        setStatusBadge("Klik simpul di peta untuk menentukan Titik Awal");
     } else if (destCount < 2) {
         setStatusBadge(`Pilih minimal ${2 - destCount} titik tujuan lagi (2–6 tujuan)`);
     } else {
@@ -297,6 +431,27 @@ function updateControlState() {
     }
 
     renderSelectedStopsBox();
+}
+
+function syncAnalysisSelectsWithSelection() {
+    if (!appState.startNodeId) return;
+
+    const graphStart = document.getElementById("graph-start-select");
+    const treeStart = document.getElementById("tree-start-select");
+    const dijkstraStart = document.getElementById("dijkstra-start-select");
+    const dijkstraEnd = document.getElementById("dijkstra-end-select");
+
+    if (graphStart) graphStart.value = appState.startNodeId;
+    if (treeStart) treeStart.value = appState.startNodeId;
+    if (dijkstraStart) dijkstraStart.value = appState.startNodeId;
+
+    if (dijkstraEnd && appState.destinationIds.length > 0) {
+        dijkstraEnd.value = appState.destinationIds[appState.destinationIds.length - 1];
+    }
+
+    runTraversalSimulation();
+    renderShortestPathTree();
+    renderDijkstraTable();
 }
 
 function setStatusBadge(message) {
@@ -312,19 +467,23 @@ function renderSelectedStopsBox() {
 
     if (!appState.startNodeId) {
         box.innerHTML = `
-            <p class="empty-hint">
-                Belum ada titik dipilih. Klik simpul lingkaran pada peta untuk menentukan <strong>Titik Awal</strong>, lalu pilih <strong>2 sampai 6 Titik Tujuan</strong>.
-            </p>
+            <div class="empty-stop-row">
+                <span class="badge-moon-mini" aria-hidden="true">☾</span>
+                <div>
+                    <strong>Titik awal</strong>
+                    <span>Klik titik di peta atau cari lokasi</span>
+                </div>
+            </div>
         `;
         return;
     }
 
     const startNode = roadGraph.getNode(appState.startNodeId);
     let html = `
-        <div class="stop-item">
-            <div class="stop-item-left">
-                <span class="stop-badge start">☾ AWAL</span>
-                <span class="stop-name">${escapeHtml(startNode.name)}</span>
+        <div class="stop-row">
+            <div class="stop-row-left">
+                <span class="stop-pill start">☾ Awal</span>
+                <span class="stop-label">${escapeHtml(startNode.name)}</span>
             </div>
             <span class="stop-id">${startNode.id}</span>
         </div>
@@ -333,37 +492,37 @@ function renderSelectedStopsBox() {
     appState.destinationIds.forEach((destId, idx) => {
         const destNode = roadGraph.getNode(destId);
         html += `
-            <div class="stop-item">
-                <div class="stop-item-left">
-                    <span class="stop-badge dest">★ #${idx + 1}</span>
-                    <span class="stop-name">${escapeHtml(destNode.name)}</span>
+            <div class="stop-row">
+                <div class="stop-row-left">
+                    <span class="stop-pill dest">★ #${idx + 1}</span>
+                    <span class="stop-label">${escapeHtml(destNode.name)}</span>
                 </div>
-                <span class="stop-id">${destNode.id}</span>
+                <button type="button" class="stop-remove-btn" data-remove-id="${destId}" title="Hapus tujuan">×</button>
             </div>
         `;
     });
 
     box.innerHTML = html;
+
+    box.querySelectorAll(".stop-remove-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            removeDestination(btn.getAttribute("data-remove-id"));
+        });
+    });
 }
 
-function renderDefaultResultPlaceholder() {
+function hideResultsPanel() {
     const panel = document.getElementById("route-results-panel");
-    if (!panel) return;
-    panel.innerHTML = `
-        <div class="results-placeholder">
-            <div class="placeholder-icon">✦</div>
-            <p>
-                Pilih <strong>1 Titik Awal</strong> (ikon bulan) dan <strong>2–6 Titik Tujuan</strong> (ikon bintang) di peta, lalu jalankan mode <strong>Sesuai Urutan</strong>, <strong>Otomatis (Greedy)</strong>, atau <strong>Bandingkan Rute</strong>.
-            </p>
-        </div>
-    `;
+    if (panel) {
+        panel.classList.add("hidden");
+        panel.innerHTML = "";
+    }
 }
 
 function handleInOrderRoute() {
     stopCourierAnimation();
     const plan = roadGraph.planInOrderRoute(appState.startNodeId, appState.destinationIds);
     appState.activeRoutePlan = plan;
-    appState.activeMode = "in-order";
 
     clearRouteOverlay();
     drawGlowingRoute(plan.fullNodePath, {
@@ -381,7 +540,6 @@ function handleGreedyRoute() {
     stopCourierAnimation();
     const plan = roadGraph.planGreedyRoute(appState.startNodeId, appState.destinationIds);
     appState.activeRoutePlan = plan;
-    appState.activeMode = "greedy";
 
     clearRouteOverlay();
     drawGlowingRoute(plan.fullNodePath, {
@@ -397,12 +555,13 @@ function handleGreedyRoute() {
 
 function handleCompareRoutes() {
     stopCourierAnimation();
+    switchWorkspaceView("view-map");
+
     const inOrderPlan = roadGraph.planInOrderRoute(appState.startNodeId, appState.destinationIds);
     const greedyPlan = roadGraph.planGreedyRoute(appState.startNodeId, appState.destinationIds);
 
     appState.activeRoutePlan =
         greedyPlan.totalDistance <= inOrderPlan.totalDistance ? greedyPlan : inOrderPlan;
-    appState.activeMode = "compare";
 
     clearRouteOverlay();
 
@@ -474,7 +633,7 @@ function drawGlowingRoute(nodeIds, options = {}) {
     }).addTo(appState.routeLayersGroup);
 
     if (options.fitBounds) {
-        appState.map.fitBounds(coreLine.getBounds(), { padding: [45, 45] });
+        appState.map.fitBounds(coreLine.getBounds(), { padding: [48, 48] });
     }
 }
 
@@ -482,25 +641,17 @@ function renderSingleRouteResult(plan) {
     const panel = document.getElementById("route-results-panel");
     if (!panel) return;
 
-    const visitChipsHtml = buildVisitOrderHtml(plan.visitOrder);
-    const segmentsHtml = buildSegmentsHtml(plan.legs);
-
+    panel.classList.remove("hidden");
     panel.innerHTML = `
-        <div class="metric-summary">
-            <div class="metric-title">Mode ${escapeHtml(plan.mode)}</div>
-            <div class="metric-total">${formatDistance(plan.totalDistance)}</div>
-            <div class="metric-sub">${plan.legs.length} segmen tujuan • ${plan.allEdges.length} ruas jalan dilewati</div>
+        <div class="result-summary-box">
+            <div class="result-mode-tag">Mode ${escapeHtml(plan.mode)}</div>
+            <div class="result-total-dist">${formatDistance(plan.totalDistance)}</div>
+            <div class="result-sub">${plan.legs.length} segmen tujuan • ${plan.allEdges.length} ruas jalan</div>
         </div>
 
-        <div class="visit-order-wrap">
-            <div class="sub-heading">Urutan Kunjungan</div>
-            <div class="chip-flow">${visitChipsHtml}</div>
-        </div>
+        <div class="visit-flow">${buildVisitOrderHtml(plan.visitOrder)}</div>
 
-        <div class="segment-list">
-            <div class="sub-heading">Rincian Jarak Tiap Ruas</div>
-            ${segmentsHtml}
-        </div>
+        ${buildSegmentsHtml(plan.legs)}
     `;
 }
 
@@ -518,49 +669,42 @@ function renderCompareResult(inOrderPlan, greedyPlan) {
 
     let summaryText = "";
     if (equalDistance) {
-        summaryText = "Kedua mode menghasilkan total jarak tempuh yang sama persis.";
+        summaryText = "Kedua mode memiliki total jarak tempuh yang sama.";
     } else if (greedyBetter) {
-        summaryText = `Mode <strong>Otomatis (Greedy)</strong> lebih hemat <strong>${formatDistance(diff)}</strong> (${percentSaved}%) dibanding Sesuai Urutan.`;
+        summaryText = `Otomatis (Greedy) lebih hemat <strong>${formatDistance(diff)}</strong> (${percentSaved}%).`;
     } else {
-        summaryText = `Mode <strong>Sesuai Urutan</strong> lebih hemat <strong>${formatDistance(Math.abs(diff))}</strong> (${percentSaved}%) dibanding Greedy (karena Greedy hanya memilih tujuan terdekat lokal).`;
+        summaryText = `Sesuai Urutan lebih hemat <strong>${formatDistance(Math.abs(diff))}</strong> (${percentSaved}%).`;
     }
 
-    const activeLabel =
-        greedyPlan.totalDistance <= inOrderPlan.totalDistance ? "Otomatis (Greedy)" : "Sesuai Urutan";
-
+    panel.classList.remove("hidden");
     panel.innerHTML = `
-        <div class="compare-winner-banner">
-            <div>${summaryText}</div>
-            <div style="margin-top:0.35rem;font-size:0.75rem;color:#bae6fd;">
-                Legenda Peta: Garis solid cyan = <strong>Greedy</strong> • Garis putus indigo = <strong>Sesuai Urutan</strong>. Simulasi kurir mengikuti rute <strong>${activeLabel}</strong>.
+        <div class="compare-box">
+            <div class="compare-banner">
+                <div>${summaryText}</div>
+                <div style="margin-top:0.25rem;font-size:0.72rem;color:#bae6fd;">
+                    Garis solid = Greedy • Garis putus = Sesuai Urutan
+                </div>
+            </div>
+
+            <div class="compare-mini-grid">
+                <div class="compare-mini-card ${!greedyBetter && !equalDistance ? "winner" : ""}">
+                    <div class="result-mode-tag">Sesuai Urutan</div>
+                    <div style="font-size:0.95rem;font-weight:800;color:#ffffff;">${formatDistance(inOrderPlan.totalDistance)}</div>
+                    <div style="font-size:0.72rem;color:#b7c9e8;">${inOrderPlan.visitOrder.join(" → ")}</div>
+                </div>
+                <div class="compare-mini-card ${greedyBetter || equalDistance ? "winner" : ""}">
+                    <div class="result-mode-tag">Otomatis (Greedy)</div>
+                    <div style="font-size:0.95rem;font-weight:800;color:#ffffff;">${formatDistance(greedyPlan.totalDistance)}</div>
+                    <div style="font-size:0.72rem;color:#b7c9e8;">${greedyPlan.visitOrder.join(" → ")}</div>
+                </div>
             </div>
         </div>
 
-        <div class="compare-grid">
-            <div class="compare-card ${!greedyBetter && !equalDistance ? "winner" : ""}">
-                <div class="metric-title">Sesuai Urutan</div>
-                <div style="font-size:1.05rem;font-weight:800;color:#ffffff;">${formatDistance(inOrderPlan.totalDistance)}</div>
-                <div style="font-size:0.75rem;color:#b7c9e8;margin:0.35rem 0;">${inOrderPlan.allEdges.length} ruas jalan</div>
-                <div class="chip-flow">${buildVisitOrderHtml(inOrderPlan.visitOrder)}</div>
-            </div>
+        <div style="font-size:0.75rem;font-weight:700;color:var(--accent-cyan);margin-top:0.2rem;">Rincian Ruas — Otomatis (Greedy)</div>
+        ${buildSegmentsHtml(greedyPlan.legs)}
 
-            <div class="compare-card ${greedyBetter || equalDistance ? "winner" : ""}">
-                <div class="metric-title">Otomatis (Greedy)</div>
-                <div style="font-size:1.05rem;font-weight:800;color:#ffffff;">${formatDistance(greedyPlan.totalDistance)}</div>
-                <div style="font-size:0.75rem;color:#b7c9e8;margin:0.35rem 0;">${greedyPlan.allEdges.length} ruas jalan</div>
-                <div class="chip-flow">${buildVisitOrderHtml(greedyPlan.visitOrder)}</div>
-            </div>
-        </div>
-
-        <div class="segment-list">
-            <div class="sub-heading">Rincian Ruas — Mode Otomatis (Greedy)</div>
-            ${buildSegmentsHtml(greedyPlan.legs)}
-        </div>
-
-        <div class="segment-list">
-            <div class="sub-heading">Rincian Ruas — Mode Sesuai Urutan</div>
-            ${buildSegmentsHtml(inOrderPlan.legs)}
-        </div>
+        <div style="font-size:0.75rem;font-weight:700;color:#c7d2fe;margin-top:0.2rem;">Rincian Ruas — Sesuai Urutan</div>
+        ${buildSegmentsHtml(inOrderPlan.legs)}
     `;
 }
 
@@ -569,10 +713,9 @@ function buildVisitOrderHtml(visitOrder) {
         .map((id, idx) => {
             const node = roadGraph.getNode(id);
             const prefix = idx === 0 ? "☾ " : "★ ";
-            const cls = idx === 0 ? "node-chip is-start" : "node-chip";
-            const chip = `<span class="${cls}">${prefix}${id} (${escapeHtml(node ? node.name : id)})</span>`;
+            const chip = `<span class="visit-chip">${prefix}${id} (${escapeHtml(node ? node.name : id)})</span>`;
             return idx < visitOrder.length - 1
-                ? `${chip}<span class="chip-arrow">→</span>`
+                ? `${chip}<span class="visit-arrow">→</span>`
                 : chip;
         })
         .join("");
@@ -599,7 +742,7 @@ function buildSegmentsHtml(legs) {
             return `
                 <div class="segment-card">
                     <div class="segment-head">
-                        <span class="segment-title">Segmen ${leg.legNumber}: ${leg.fromId} (${escapeHtml(fromNode.name)}) → ${leg.toId} (${escapeHtml(toNode.name)})</span>
+                        <span>Segmen ${leg.legNumber}: ${leg.fromId} → ${leg.toId} (${escapeHtml(fromNode.name)} - ${escapeHtml(toNode.name)})</span>
                         <span class="segment-dist">${formatDistance(leg.distance)}</span>
                     </div>
                     <ul class="edge-detail-list">${edgesHtml}</ul>
@@ -614,6 +757,7 @@ function startCourierAnimation() {
         return;
     }
 
+    switchWorkspaceView("view-map");
     stopCourierAnimation();
 
     const pathNodes = appState.activeRoutePlan.fullNodePath
@@ -624,7 +768,7 @@ function startCourierAnimation() {
 
     const courierIcon = L.divIcon({
         className: "custom-div-icon",
-        html: `<div class="courier-marker-badge" title="Kurir Navigasi">🛵</div>`,
+        html: `<div class="courier-marker-badge" title="Kurir Navigasi">▶</div>`,
         iconSize: [34, 34],
         iconAnchor: [17, 17]
     });
@@ -647,7 +791,7 @@ function startCourierAnimation() {
 
         if (segmentIndex >= pathNodes.length - 1) {
             const lastNode = pathNodes[pathNodes.length - 1];
-            statusText.textContent = `Selesai! Kurir tiba di tujuan akhir: ${lastNode.id} (${lastNode.name})`;
+            statusText.textContent = `Selesai! Tiba di ${lastNode.id} (${lastNode.name})`;
             appState.isCourierRunning = false;
             return;
         }
@@ -660,7 +804,7 @@ function startCourierAnimation() {
 
         if (segmentStartTime === null) {
             segmentStartTime = timestamp;
-            statusText.textContent = `Kurir melaju: ${fromNode.id} → ${toNode.id} (${edge ? edge.roadName : ""})`;
+            statusText.textContent = `Melaju: ${fromNode.id} → ${toNode.id} (${edge ? edge.roadName : ""})`;
         }
 
         const elapsed = timestamp - segmentStartTime;
@@ -750,7 +894,7 @@ function renderAdjacencyList() {
         html += `
             <div class="adj-row">
                 <div class="adj-head">
-                    <span class="adj-node-title">${nodeId} • ${escapeHtml(node.name)}</span>
+                    <span>${nodeId} • ${escapeHtml(node.name)}</span>
                     <span class="stop-id">deg = ${edgeSet.size}</span>
                 </div>
                 <div class="adj-edges">${edgePills}</div>
@@ -778,12 +922,12 @@ function renderTraversalPanel(type, result, structName) {
     if (!orderBox || !stepsContainer) return;
 
     const orderHtml = result.order
-        .map((id, idx) => `<span class="node-chip">${idx + 1}. ${id}</span>`)
-        .join('<span class="chip-arrow">→</span>');
+        .map((id, idx) => `<span class="visit-chip">${idx + 1}. ${id}</span>`)
+        .join('<span class="visit-arrow">→</span>');
 
     orderBox.innerHTML = `
-        <div class="sub-heading">Urutan Kunjungan (${result.order.length} Simpul)</div>
-        <div class="chip-flow">${orderHtml}</div>
+        <div style="font-size:0.79rem;font-weight:700;margin-bottom:0.4rem;">Urutan Kunjungan (${result.order.length} Simpul)</div>
+        <div class="visit-flow">${orderHtml}</div>
     `;
 
     stepsContainer.innerHTML = result.steps
@@ -801,7 +945,7 @@ function renderTraversalPanel(type, result, structName) {
                         <span>Langkah #${step.step}: Kunjungi ${step.current}</span>
                         <span class="stop-id">${escapeHtml(node.name)}</span>
                     </div>
-                    <div>Masuk ${structName}: <strong>${escapeHtml(addedLabel)}</strong></div>
+                    <div style="font-size:0.78rem;color:var(--text-secondary);">Masuk ${structName}: <strong>${escapeHtml(addedLabel)}</strong></div>
                     <div class="struct-badge">${structName}: ${escapeHtml(snapshotText)}</div>
                 </div>
             `;
@@ -923,10 +1067,10 @@ function renderDijkstraTable() {
 
             if (step.isStale) {
                 rowClass = "row-stale";
-                statusNote = `<div style="font-size:0.73rem;color:#94a3b8;margin-top:0.2rem;">Entri usang (stale) di-pop &amp; dilewati</div>`;
+                statusNote = `<div style="font-size:0.72rem;color:#94a3b8;margin-top:0.18rem;">Entri usang (stale) di-pop &amp; dilewati</div>`;
             } else if (step.isTargetReached) {
                 rowClass = "row-target-reached";
-                statusNote = `<div style="font-size:0.73rem;color:#38bdf8;font-weight:700;margin-top:0.2rem;">★ Tujuan ${step.popped.nodeId} tercapai (berhenti)</div>`;
+                statusNote = `<div style="font-size:0.72rem;color:#38bdf8;font-weight:700;margin-top:0.18rem;">Tujuan ${step.popped.nodeId} tercapai (berhenti)</div>`;
             }
 
             const relaxHtml =
@@ -935,9 +1079,9 @@ function renderDijkstraTable() {
                           .map((rel) => {
                               const oldLabel = Number.isFinite(rel.oldDist) ? `${rel.oldDist}m` : "∞";
                               if (rel.updated) {
-                                  return `<div class="relax-item relax-ok">✓ ${rel.to} (+${rel.weight}m): ${oldLabel} → <strong>${rel.candidateDist}m</strong></div>`;
+                                  return `<div class="relax-item relax-ok">${rel.to} (+${rel.weight}m): ${oldLabel} → <strong>${rel.candidateDist}m</strong></div>`;
                               }
-                              return `<div class="relax-item relax-skip">• ${rel.to} (+${rel.weight}m): ${rel.candidateDist}m (${rel.reason}, tetap ${oldLabel})</div>`;
+                              return `<div class="relax-item relax-skip">${rel.to} (+${rel.weight}m): ${rel.candidateDist}m (${rel.reason}, tetap ${oldLabel})</div>`;
                           })
                           .join("")
                     : `<span style="color:var(--text-muted);">-</span>`;
@@ -975,7 +1119,6 @@ function renderDijkstraTable() {
         })
         .join("");
 }
-
 
 function escapeHtml(text) {
     return String(text)
