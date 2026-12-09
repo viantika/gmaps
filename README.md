@@ -58,3 +58,6 @@ Aplikasi web interaktif untuk mencari dan membandingkan rute perjalanan kurir di
 
 6. **Shortest Path Tree (SPT)**
    Struktur pohon yang terbentuk dari hasil Dijkstra penuh dari satu titik pusat (root). Pohon ini menunjukkan jalur terpendek dari titik pusat tersebut menuju semua lokasi lain beserta jarak total masing-masing.
+
+   ## Video Demo
+[Tonton Video Demo](https://drive.google.com/file/d/18zI-D0Aqyx71AycYlP6e0DpgTDZwNmkO/view?usp=drive_link)
