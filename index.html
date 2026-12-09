@@ -3,9 +3,8 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>GrabITS Night Navigator — Navigasi Graf ITS &amp; Surabaya Timur</title>
+    <title>NightNav ITS — Navigasi Multi-Tujuan ITS &amp; Surabaya Timur</title>
 
-    <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -13,7 +12,6 @@
         rel="stylesheet"
     />
 
-    <!-- Leaflet.js CSS CDN -->
     <link
         rel="stylesheet"
         href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -21,295 +19,311 @@
         crossorigin=""
     />
 
-    <!-- Stylesheet Utama -->
     <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-    <!-- Latar Belakang Langit Malam Bertabur Bintang & Bulan Sabit -->
-    <div class="night-sky" aria-hidden="true">
+    <div class="galaxy-backdrop" aria-hidden="true">
         <div id="starfield" class="starfield"></div>
-        <div class="nebula-glow nebula-left"></div>
-        <div class="nebula-glow nebula-right"></div>
-        <div class="celestial-moon" title="Bulan Sabit Malam Surabaya Timur">
-            <svg viewBox="0 0 120 120" class="moon-svg" xmlns="http://www.w3.org/2000/svg">
-                <defs>
-                    <radialGradient id="moonGrad" cx="35%" cy="30%" r="70%">
-                        <stop offset="0%" stop-color="#f8fafc" />
-                        <stop offset="55%" stop-color="#bae6fd" />
-                        <stop offset="100%" stop-color="#38bdf8" />
-                    </radialGradient>
-                </defs>
-                <path
-                    d="M78 14 C50 18 28 42 28 70 C28 95 46 112 72 114 C52 104 44 82 48 58 C52 38 64 23 78 14 Z"
-                    fill="url(#moonGrad)"
-                />
-            </svg>
-        </div>
+        <div class="galaxy-nebula nebula-top"></div>
+        <div class="galaxy-nebula nebula-bottom"></div>
     </div>
 
-    <!-- Header & Navigasi 4 Tab -->
-    <header class="glass-header">
-        <div class="header-inner">
-            <div class="brand-group">
-                <div class="brand-logo" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" width="24" height="24" fill="none">
+    <div class="app-shell">
+        <aside class="sidebar">
+            <header class="glass-card brand-card">
+                <div class="brand-row">
+                    <div class="brand-moon-icon" aria-hidden="true">
+                        <svg viewBox="0 0 32 32" width="24" height="24" fill="none">
+                            <path
+                                d="M21.5 5.5C16.1 6.3 12 11 12 16.6C12 21.8 15.5 26 20.5 27.3C16.1 28 11.6 26 9.1 22.1C6.1 17.5 6.9 11.3 11.1 7.7C14 5.2 17.9 4.5 21.5 5.5Z"
+                                fill="#38bdf8"
+                            />
+                            <circle cx="23.5" cy="9.5" r="1.8" fill="#e0f2fe" />
+                            <circle cx="25.5" cy="14.5" r="1" fill="#bae6fd" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h1>NightNav ITS</h1>
+                        <p>Rute ke banyak tujuan di ITS &amp; Surabaya Timur</p>
+                    </div>
+                </div>
+            </header>
+
+            <section class="glass-card control-section">
+                <div class="section-title-row">
+                    <h2 class="section-title">1. Pilih titik</h2>
+                    <span id="stops-counter" class="mini-counter">0/6 tujuan</span>
+                </div>
+
+                <div class="search-box-wrap">
+                    <input
+                        type="text"
+                        id="location-search"
+                        class="search-input"
+                        placeholder="Cari lokasi untuk ditambah..."
+                        autocomplete="off"
+                    />
+                    <div id="search-results-dropdown" class="search-dropdown hidden"></div>
+                </div>
+
+                <div id="selected-stops-box" class="stops-list">
+                    <div class="empty-stop-row">
+                        <span class="badge-moon-mini" aria-hidden="true">☾</span>
+                        <div>
+                            <strong>Titik awal</strong>
+                            <span>Klik titik di peta atau cari lokasi</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="glass-card control-section">
+                <h2 class="section-title">2. Pilih mode</h2>
+
+                <div class="pill-grid-2">
+                    <button type="button" id="mode-in-order" class="pill-toggle active" data-mode="in-order">
+                        Sesuai Urutan
+                    </button>
+                    <button type="button" id="mode-greedy" class="pill-toggle" data-mode="greedy">
+                        Otomatis (Greedy)
+                    </button>
+                </div>
+
+                <div class="pill-grid-2">
+                    <button type="button" id="btn-calculate" class="pill-btn pill-primary" disabled>
+                        Hitung Rute
+                    </button>
+                    <button type="button" id="btn-reset" class="pill-btn pill-outline">
+                        Reset
+                    </button>
+                </div>
+
+                <div class="pill-grid-2">
+                    <button type="button" id="btn-compare" class="pill-btn pill-soft" disabled>
+                        Bandingkan Rute
+                    </button>
+                    <button type="button" id="btn-animate" class="pill-btn pill-soft" disabled>
+                        Simulasi Kurir
+                    </button>
+                </div>
+
+                <p id="mode-helper-hint" class="mode-helper-hint">
+                    Pilih 1 titik awal &amp; 2–6 tujuan untuk menghitung rute.
+                </p>
+
+                <div id="courier-status-bar" class="courier-bar hidden">
+                    <span id="courier-status-text">Kurir bersiap...</span>
+                    <button type="button" id="btn-stop-courier" class="btn-mini">Hentikan</button>
+                </div>
+
+                <div id="route-results-panel" class="route-results hidden"></div>
+            </section>
+
+            <section class="glass-card control-section">
+                <button type="button" id="btn-toggle-explore" class="explore-header-btn" aria-expanded="true">
+                    <span class="explore-title-wrap">
+                        <span class="explore-dot" aria-hidden="true"></span>
+                        <span>3. Jelajahi jaringan jalan</span>
+                    </span>
+                    <span id="explore-chevron" class="chevron-icon">▲</span>
+                </button>
+
+                <div id="explore-body" class="explore-body">
+                    <p class="explore-sub">
+                        Fitur tambahan (Tab 1–4):
+                    </p>
+                    <div class="explore-stack">
+                        <button type="button" class="pill-btn pill-nav active" data-view="view-map">
+                            Tab 1: Simulasi Navigasi
+                        </button>
+                        <button type="button" class="pill-btn pill-nav" data-view="view-graph">
+                            Tab 2: Graph (Adjacency List, BFS &amp; DFS)
+                        </button>
+                        <button type="button" class="pill-btn pill-nav" data-view="view-tree">
+                            Tab 3: Tree (Shortest Path Tree)
+                        </button>
+                        <button type="button" class="pill-btn pill-nav" data-view="view-dijkstra">
+                            Tab 4: Tabel Dijkstra (MinHeap)
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </aside>
+
+        <main class="workspace">
+            <section id="view-map" class="workspace-view active">
+                <div id="map" role="region" aria-label="Peta Jaringan Jalan ITS dan Surabaya Timur"></div>
+
+                <div class="map-floating-status">
+                    <span id="map-status-badge">Klik simpul di peta untuk menentukan Titik Awal</span>
+                </div>
+
+                <div class="map-floating-legend">
+                    <span class="legend-item">
+                        <span class="legend-dot moon-badge" aria-hidden="true">☾</span> Awal
+                    </span>
+                    <span class="legend-item">
+                        <span class="legend-dot star-badge" aria-hidden="true">★</span> Tujuan (2–6)
+                    </span>
+                    <span class="legend-item">
+                        <span class="legend-glow-line" aria-hidden="true"></span> Rute
+                    </span>
+                </div>
+
+                <div class="map-celestial-ornament" aria-hidden="true">
+                    <svg viewBox="0 0 150 150" class="celestial-svg" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <radialGradient id="galaxyMoonGrad" cx="35%" cy="30%" r="72%">
+                                <stop offset="0%" stop-color="#f8fafc" />
+                                <stop offset="55%" stop-color="#bae6fd" />
+                                <stop offset="100%" stop-color="#38bdf8" />
+                            </radialGradient>
+                        </defs>
                         <path
-                            d="M16.5 3.5C12.2 4.2 9 7.9 9 12.4C9 16.5 11.7 19.9 15.6 20.9C12.1 21.4 8.5 19.8 6.5 16.7C4.1 13 4.8 8 8.2 5.2C10.5 3.2 13.6 2.7 16.5 3.5Z"
-                            fill="#38bdf8"
+                            d="M114 18 C85 22 64 47 64 76 C64 102 82 120 109 122 C89 112 80 90 84 65 C88 43 100 28 114 18 Z"
+                            fill="url(#galaxyMoonGrad)"
                         />
-                        <circle cx="17.5" cy="7" r="1.6" fill="#e0f2fe" />
+                        <polygon points="44,34 46.4,39.8 52.5,40.4 47.9,44.4 49.3,50.5 44,47.2 38.7,50.5 40.1,44.4 35.5,40.4 41.6,39.8" fill="#e0f2fe" />
+                        <polygon points="128,82 129.8,86 134,86.5 130.8,89.3 131.7,93.5 128,91.3 124.3,93.5 125.2,89.3 122,86.5 126.2,86" fill="#7dd3fc" />
+                        <circle cx="56" cy="108" r="2.2" fill="#bae6fd" />
+                        <circle cx="132" cy="46" r="1.8" fill="#e0f2fe" />
+                        <circle cx="32" cy="70" r="1.4" fill="#93c5fd" />
                     </svg>
                 </div>
-                <div class="brand-text">
-                    <h1>NightNav ITS — Navigasi Kurir Multi-Tujuan</h1>
-                    <p>Graf Jaringan Jalan Kampus ITS &amp; Surabaya Timur • Dijkstra, Greedy, BFS, DFS &amp; SPT</p>
+            </section>
+
+            <section id="view-graph" class="workspace-view workspace-panel">
+                <div class="glass-card panel-topbar">
+                    <div>
+                        <h2>Graph — Adjacency List &amp; Traversal BFS / DFS</h2>
+                        <p>Struktur data <code>Map&lt;nodeId, Set&lt;Edge&gt;&gt;</code> pada 20 simpul &amp; 33 ruas jalan ITS dan Surabaya Timur.</p>
+                    </div>
+                    <div class="topbar-actions">
+                        <label for="graph-start-select">Simpul Awal:</label>
+                        <select id="graph-start-select" class="select-dark"></select>
+                        <button type="button" id="btn-run-traversal" class="pill-btn pill-primary">
+                            Jalankan BFS &amp; DFS
+                        </button>
+                        <button type="button" class="pill-btn pill-outline btn-back-map">
+                            Kembali ke Peta
+                        </button>
+                    </div>
                 </div>
-            </div>
 
-            <!-- Navigasi 4 Tab -->
-            <nav class="tab-nav" aria-label="Navigasi Modul">
-                <button type="button" class="tab-btn active" data-tab="tab-simulasi">
-                    <span class="tab-num">1</span>
-                    <span>Simulasi Navigasi</span>
-                </button>
-                <button type="button" class="tab-btn" data-tab="tab-graph">
-                    <span class="tab-num">2</span>
-                    <span>Graph (BFS &amp; DFS)</span>
-                </button>
-                <button type="button" class="tab-btn" data-tab="tab-tree">
-                    <span class="tab-num">3</span>
-                    <span>Tree (SPT)</span>
-                </button>
-                <button type="button" class="tab-btn" data-tab="tab-dijkstra">
-                    <span class="tab-num">4</span>
-                    <span>Tabel Dijkstra</span>
-                </button>
-            </nav>
-        </div>
-    </header>
-
-    <!-- Konten Utama -->
-    <main class="main-container">
-        <!-- ========================================================== -->
-        <!-- TAB 1: SIMULASI NAVIGASI (PETA LEAFLET + PANEL KONTROL)    -->
-        <!-- ========================================================== -->
-        <section id="tab-simulasi" class="tab-panel active">
-            <div class="sim-layout">
-                <!-- Panel Peta -->
-                <div class="glass-panel map-card">
-                    <div class="map-topbar">
-                        <div class="legend-items">
-                            <span class="legend-chip">
-                                <span class="legend-icon moon-chip" aria-hidden="true">☾</span>
-                                Klik 1: Titik Awal (Bulan)
-                            </span>
-                            <span class="legend-chip">
-                                <span class="legend-icon star-chip" aria-hidden="true">★</span>
-                                Klik 2–7: Titik Tujuan (2–6 Bintang)
-                            </span>
-                            <span class="legend-chip">
-                                <span class="legend-line" aria-hidden="true"></span>
-                                Rute Biru Menyala
-                            </span>
+                <div class="three-col-grid">
+                    <div class="glass-card data-card">
+                        <div class="card-heading">
+                            <h3 id="adjacency-list-heading">Adjacency List</h3>
+                            <span class="pill-tag">Map &amp; Set</span>
                         </div>
-                        <div id="map-status-badge" class="status-badge">
-                            Klik simpul di peta untuk menentukan Titik Awal
+                        <div id="adjacency-list-container" class="scroll-body"></div>
+                    </div>
+
+                    <div class="glass-card data-card">
+                        <div class="card-heading">
+                            <h3>BFS (Queue / FIFO)</h3>
+                            <span class="pill-tag">Melebar</span>
                         </div>
+                        <div id="bfs-order-box" class="traversal-summary"></div>
+                        <div id="bfs-steps-container" class="scroll-body"></div>
                     </div>
-                    <div class="map-wrapper">
-                        <div id="map" role="region" aria-label="Peta Jaringan Jalan ITS dan Surabaya Timur"></div>
-                    </div>
-                </div>
 
-                <!-- Panel Kontrol & Hasil -->
-                <aside class="glass-panel control-card">
-                    <div class="control-header">
-                        <div class="control-title-row">
-                            <h2>Panel Kontrol Rute</h2>
-                            <button type="button" id="btn-reset" class="btn btn-ghost">
-                                ↺ Reset
-                            </button>
+                    <div class="glass-card data-card">
+                        <div class="card-heading">
+                            <h3>DFS (Stack / LIFO)</h3>
+                            <span class="pill-tag">Mendalam</span>
                         </div>
+                        <div id="dfs-order-box" class="traversal-summary"></div>
+                        <div id="dfs-steps-container" class="scroll-body"></div>
+                    </div>
+                </div>
+            </section>
 
-                        <!-- Daftar Titik Terpilih -->
-                        <div id="selected-stops-box" class="stops-box">
-                            <p class="empty-hint">
-                                Belum ada titik dipilih. Klik simpul lingkaran pada peta untuk menentukan <strong>Titik Awal</strong>, lalu pilih <strong>2 sampai 6 Titik Tujuan</strong>.
-                            </p>
+            <section id="view-tree" class="workspace-view workspace-panel">
+                <div class="glass-card panel-topbar">
+                    <div>
+                        <h2>Tree — Shortest Path Tree (SPT) Dijkstra</h2>
+                        <p>Pohon lintasan terpendek dari simpul root pilihan beserta daftar sisi pohon dan jarak kumulatifnya.</p>
+                    </div>
+                    <div class="topbar-actions">
+                        <label for="tree-start-select">Root Simpul:</label>
+                        <select id="tree-start-select" class="select-dark"></select>
+                        <button type="button" id="btn-build-tree" class="pill-btn pill-primary">
+                            Bangun Pohon SPT
+                        </button>
+                        <button type="button" class="pill-btn pill-outline btn-back-map">
+                            Kembali ke Peta
+                        </button>
+                    </div>
+                </div>
+
+                <div class="two-col-grid">
+                    <div class="glass-card data-card">
+                        <div class="card-heading">
+                            <h3>Hierarki Pohon Lintasan Terpendek</h3>
+                            <span class="pill-tag">Rooted Tree</span>
                         </div>
+                        <div id="spt-hierarchy-container" class="scroll-body"></div>
+                    </div>
 
-                        <!-- Tombol Mode & Aksi -->
-                        <div class="action-grid">
-                            <button type="button" id="btn-in-order" class="btn btn-primary" disabled>
-                                Sesuai Urutan
-                            </button>
-                            <button type="button" id="btn-greedy" class="btn btn-cyan" disabled>
-                                Otomatis (Greedy)
-                            </button>
-                            <button type="button" id="btn-compare" class="btn btn-indigo" disabled>
-                                Bandingkan Rute
-                            </button>
-                            <button type="button" id="btn-animate" class="btn btn-glow" disabled>
-                                Simulasi Kurir
-                            </button>
+                    <div class="glass-card data-card">
+                        <div class="card-heading">
+                            <h3>Daftar Sisi Pohon &amp; Jarak Kumulatif</h3>
+                            <span class="pill-tag">dist[v]</span>
                         </div>
-
-                        <!-- Bar Status Animasi Kurir -->
-                        <div id="courier-status-bar" class="courier-bar hidden">
-                            <span id="courier-status-text">Kurir bersiap...</span>
-                            <button type="button" id="btn-stop-courier" class="btn-mini">Hentikan</button>
-                        </div>
+                        <div id="spt-edges-container" class="scroll-body"></div>
                     </div>
+                </div>
+            </section>
 
-                    <!-- Hasil Rute & Rincian Ruas -->
-                    <div id="route-results-panel" class="results-panel">
-                        <div class="results-placeholder">
-                            <div class="placeholder-icon">✦</div>
-                            <p>
-                                Pilih <strong>1 Titik Awal</strong> (ikon bulan) dan <strong>2–6 Titik Tujuan</strong> (ikon bintang) di peta, lalu jalankan mode <strong>Sesuai Urutan</strong>, <strong>Otomatis (Greedy)</strong>, atau <strong>Bandingkan Rute</strong>.
-                            </p>
-                        </div>
+            <section id="view-dijkstra" class="workspace-view workspace-panel">
+                <div class="glass-card panel-topbar">
+                    <div>
+                        <h2>Tabel Langkah Dijkstra &amp; MinHeap Mandiri</h2>
+                        <p>Simpul yang di-pop dari <code>MinHeap</code>, relaksasi tetangga, perubahan <code>dist[]</code> &amp; <code>prev[]</code>, serta isi <code>MinHeap</code> tiap iterasi.</p>
                     </div>
-                </aside>
-            </div>
-        </section>
-
-        <!-- ========================================================== -->
-        <!-- TAB 2: GRAPH (ADJACENCY LIST, BFS & DFS)                   -->
-        <!-- ========================================================== -->
-        <section id="tab-graph" class="tab-panel">
-            <div class="glass-panel section-toolbar">
-                <div>
-                    <h2>Representasi Graf (Adjacency List) &amp; Traversal BFS vs DFS</h2>
-                    <p>Struktur data <code>Map&lt;nodeId, Set&lt;Edge&gt;&gt;</code> pada jaringan jalan ITS &amp; Surabaya Timur beserta simulasi urutan kunjungan simpul.</p>
-                </div>
-                <div class="toolbar-controls">
-                    <label for="graph-start-select">Simpul Awal:</label>
-                    <select id="graph-start-select" class="select-dark"></select>
-                    <button type="button" id="btn-run-traversal" class="btn btn-primary">
-                        ▶ Jalankan BFS &amp; DFS
-                    </button>
-                </div>
-            </div>
-
-            <div class="three-col-grid">
-                <!-- Kolom 1: Adjacency List -->
-                <div class="glass-panel data-card">
-                    <div class="card-heading">
-                        <h3 id="adjacency-list-heading">Adjacency List (Map &amp; Set)</h3>
-                        <span class="pill pill-cyan">Undirected Weighted</span>
+                    <div class="topbar-actions">
+                        <label for="dijkstra-start-select">Asal:</label>
+                        <select id="dijkstra-start-select" class="select-dark"></select>
+                        <label for="dijkstra-end-select">Tujuan:</label>
+                        <select id="dijkstra-end-select" class="select-dark"></select>
+                        <button type="button" id="btn-run-dijkstra-table" class="pill-btn pill-primary">
+                            Tampilkan Iterasi
+                        </button>
+                        <button type="button" class="pill-btn pill-outline btn-back-map">
+                            Kembali ke Peta
+                        </button>
                     </div>
-                    <div id="adjacency-list-container" class="scroll-body"></div>
                 </div>
 
-                <!-- Kolom 2: BFS (Queue) -->
-                <div class="glass-panel data-card">
-                    <div class="card-heading">
-                        <h3>BFS (Breadth-First Search)</h3>
-                        <span class="pill pill-blue">Queue (FIFO)</span>
+                <div id="dijkstra-summary-banner" class="glass-card summary-banner hidden"></div>
+
+                <div class="glass-card table-card">
+                    <div class="table-scroll">
+                        <table class="dijkstra-table">
+                            <thead>
+                                <tr>
+                                    <th>Iterasi</th>
+                                    <th>Simpul Dipilih (Pop MinHeap)</th>
+                                    <th>Relaksasi Tetangga</th>
+                                    <th>Perubahan <code>dist[]</code> &amp; <code>prev[]</code></th>
+                                    <th>Isi <code>MinHeap</code> Setelah Iterasi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dijkstra-steps-tbody"></tbody>
+                        </table>
                     </div>
-                    <div id="bfs-order-box" class="traversal-summary"></div>
-                    <div id="bfs-steps-container" class="scroll-body"></div>
                 </div>
+            </section>
+        </main>
+    </div>
 
-                <!-- Kolom 3: DFS (Stack) -->
-                <div class="glass-panel data-card">
-                    <div class="card-heading">
-                        <h3>DFS (Depth-First Search)</h3>
-                        <span class="pill pill-indigo">Stack (LIFO)</span>
-                    </div>
-                    <div id="dfs-order-box" class="traversal-summary"></div>
-                    <div id="dfs-steps-container" class="scroll-body"></div>
-                </div>
-            </div>
-        </section>
-
-        <!-- ========================================================== -->
-        <!-- TAB 3: TREE (SHORTEST PATH TREE)                           -->
-        <!-- ========================================================== -->
-        <section id="tab-tree" class="tab-panel">
-            <div class="glass-panel section-toolbar">
-                <div>
-                    <h2>Shortest Path Tree (SPT) — Hasil Algoritma Dijkstra</h2>
-                    <p>Pohon lintasan terpendek dari simpul root terpilih menuju seluruh simpul lain beserta daftar sisi dan jarak kumulatif (meter).</p>
-                </div>
-                <div class="toolbar-controls">
-                    <label for="tree-start-select">Root Simpul:</label>
-                    <select id="tree-start-select" class="select-dark"></select>
-                    <button type="button" id="btn-build-tree" class="btn btn-primary">
-                        Bangun Pohon SPT
-                    </button>
-                </div>
-            </div>
-
-            <div class="two-col-grid">
-                <div class="glass-panel data-card">
-                    <div class="card-heading">
-                        <h3>Hierarki Pohon Lintasan Terpendek</h3>
-                        <span class="pill pill-cyan">Rooted Tree</span>
-                    </div>
-                    <div id="spt-hierarchy-container" class="scroll-body"></div>
-                </div>
-
-                <div class="glass-panel data-card">
-                    <div class="card-heading">
-                        <h3>Daftar Sisi Pohon &amp; Jarak Kumulatif</h3>
-                        <span class="pill pill-blue">dist[v] dari Root</span>
-                    </div>
-                    <div id="spt-edges-container" class="scroll-body"></div>
-                </div>
-            </div>
-        </section>
-
-        <!-- ========================================================== -->
-        <!-- TAB 4: TABEL DIJKSTRA (LANGKAH DEMI LANGKAH + MINHEAP)     -->
-        <!-- ========================================================== -->
-        <section id="tab-dijkstra" class="tab-panel">
-            <div class="glass-panel section-toolbar">
-                <div>
-                    <h2>Simulasi Tabel Langkah Dijkstra &amp; MinHeap Mandiri</h2>
-                    <p>Menampilkan simpul yang di-pop dari <code>MinHeap</code>, relaksasi tetangga, pembaruan <code>dist[]</code> &amp; <code>prev[]</code>, dan isi <code>MinHeap</code> tiap iterasi.</p>
-                </div>
-                <div class="toolbar-controls">
-                    <label for="dijkstra-start-select">Asal:</label>
-                    <select id="dijkstra-start-select" class="select-dark"></select>
-                    <label for="dijkstra-end-select">Tujuan:</label>
-                    <select id="dijkstra-end-select" class="select-dark"></select>
-                    <button type="button" id="btn-run-dijkstra-table" class="btn btn-primary">
-                        Tampilkan Iterasi
-                    </button>
-                </div>
-            </div>
-
-            <div id="dijkstra-summary-banner" class="glass-panel summary-banner hidden"></div>
-
-            <div class="glass-panel table-card">
-                <div class="table-scroll">
-                    <table class="dijkstra-table">
-                        <thead>
-                            <tr>
-                                <th>Iterasi</th>
-                                <th>Simpul Dipilih (Pop MinHeap)</th>
-                                <th>Relaksasi Tetangga</th>
-                                <th>Perubahan <code>dist[]</code> &amp; <code>prev[]</code></th>
-                                <th>Isi <code>MinHeap</code> Setelah Iterasi</th>
-                            </tr>
-                        </thead>
-                        <tbody id="dijkstra-steps-tbody"></tbody>
-                    </table>
-                </div>
-            </div>
-        </section>
-    </main>
-
-    <!-- Leaflet.js JS CDN -->
     <script
         src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
         integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
         crossorigin=""
     ></script>
 
-    <!-- Script Aplikasi -->
     <script src="graph.js"></script>
     <script src="app.js"></script>
 </body>
